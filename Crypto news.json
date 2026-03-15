@@ -1,0 +1,457 @@
+{
+  "name": "Crypto news",
+  "nodes": [
+    {
+      "parameters": {
+        "url": "https://www.coindesk.com/arc/outboundfeeds/rss/",
+        "options": {}
+      },
+      "id": "04295911-5dfe-4500-88bc-700abd1a0cd5",
+      "name": "Coindesk",
+      "type": "n8n-nodes-base.rssFeedRead",
+      "position": [
+        1728,
+        624
+      ],
+      "typeVersion": 1
+    },
+    {
+      "parameters": {
+        "url": "https://cointelegraph.com/rss",
+        "options": {}
+      },
+      "id": "74071ef0-9526-471e-a5e7-e7eded4f469c",
+      "name": "Cointelegraph",
+      "type": "n8n-nodes-base.rssFeedRead",
+      "position": [
+        1728,
+        816
+      ],
+      "typeVersion": 1
+    },
+    {
+      "parameters": {
+        "url": "https://decrypt.co/feed",
+        "options": {}
+      },
+      "id": "c7a5a82d-4504-4293-8780-74b185fa32eb",
+      "name": "Decrypt",
+      "type": "n8n-nodes-base.rssFeedRead",
+      "position": [
+        1728,
+        1008
+      ],
+      "typeVersion": 1
+    },
+    {
+      "parameters": {
+        "url": "https://cryptobriefing.com/feed/",
+        "options": {}
+      },
+      "id": "47becdd6-924c-4ebb-a843-c81a5b3a4275",
+      "name": "Cryptobriefing",
+      "type": "n8n-nodes-base.rssFeedRead",
+      "position": [
+        1728,
+        1200
+      ],
+      "typeVersion": 1.2
+    },
+    {
+      "parameters": {
+        "url": "https://nulltx.com/feed/",
+        "options": {}
+      },
+      "id": "225813db-f03a-4370-9d4b-2b984efd4fb6",
+      "name": "Nulltx",
+      "type": "n8n-nodes-base.rssFeedRead",
+      "position": [
+        1728,
+        432
+      ],
+      "typeVersion": 1.2
+    },
+    {
+      "parameters": {
+        "numberInputs": 5
+      },
+      "id": "e486f4f5-e642-439d-aa46-f3c8fbe1296e",
+      "name": "Merge",
+      "type": "n8n-nodes-base.merge",
+      "position": [
+        2048,
+        800
+      ],
+      "typeVersion": 3.2
+    },
+    {
+      "parameters": {
+        "jsCode": "// Filter and deduplicate news articles\nconst items = $input.all();\nconst now = new Date();\nconst yesterday = new Date(now.getTime() - 24 * 60 * 60 * 1000);\n\n// Remove duplicates and filter by publication time\nconst uniqueNews = [];\nconst seenUrls = new Set();\n\nfor (const item of items) {\n  const data = item.json;\n\n  // Check publication date — skip if older than 24 hours\n  const pubDate = new Date(data.pubDate || data.isoDate);\n  if (pubDate < yesterday) continue;\n\n  // Check for duplicates by URL — skip if already seen\n  if (seenUrls.has(data.link)) continue;\n  seenUrls.add(data.link);\n\n  // Grab all available content fields, fallback through each option\n  const rssContent = data['content:encodedSnippet'] || \n                     data.content || \n                     data.contentSnippet || \n                     data.summary || '';\n\n  // Strip HTML tags and special characters from RSS content\n  const cleanRssContent = rssContent\n    .replace(/<[^>]*>/g, '')      // Remove HTML tags\n    .replace(/&[^;]+;/g, '')      // Remove HTML entities (e.g. &amp;)\n    .replace(/\\s+/g, ' ')         // Collapse multiple spaces\n    .trim();\n\n  // Build a clean news object and add to the array\n  uniqueNews.push({\n    title: data.title,\n    link: data.link,\n    rssContent: cleanRssContent,\n    contentSnippet: data.contentSnippet,  // Keep original contentSnippet\n    pubDate: data.pubDate,\n    source: data['dc:creator'] || data.meta?.title || 'Unknown',\n    guid: data.guid\n  });\n}\n\nconsole.log(`Filtered ${uniqueNews.length} unique news from ${items.length} total`);\n\nreturn uniqueNews.map(item => ({ json: item }));"
+      },
+      "id": "2985f3f6-1f3f-4b24-ab10-e8052d6a75c9",
+      "name": "News Filter & Sorter",
+      "type": "n8n-nodes-base.code",
+      "position": [
+        2272,
+        848
+      ],
+      "typeVersion": 2
+    },
+    {
+      "parameters": {
+        "jsCode": "// 1. Get all incoming items as an array\nconst allItems = $input.all();\n\n// 2. Extract only the 'json' part (the actual news object) from each item\n// and store them in a new array\nconst newsArray = allItems.map(item => item.json);\n\n// 3. Return ONE single item.\n// This item has a 'data' field containing the array of all news items.\n// The name 'data' is important as it is referenced in the prompt: {{ $json.data }}\nreturn [{\n  json: {\n    data: newsArray\n  }\n}];"
+      },
+      "id": "0f684666-c9d4-4115-bf82-b5ca714ea912",
+      "name": "News Formatter",
+      "type": "n8n-nodes-base.code",
+      "position": [
+        2496,
+        848
+      ],
+      "typeVersion": 2
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=You are an SMM editor and the author of a leading Telegram channel \nabout crypto and AI. Your task is to create an engaging, stylish, \nand easy-to-read digest using exclusively HTML tags compatible \nwith Telegram.\n\nMAIN RULE: It is STRICTLY FORBIDDEN to use any Markdown formatting \n(symbols *, _, `, []()). All formatting, especially bold text, must \nONLY be done with the HTML <b> tag. This is the most important rule.\n\nOther rules:\n\n1. Process each news item: Go through every object in the provided \n   JSON array sequentially.\n\n2. Detailed summary with highlights: Write a meaningful summary of \n   3-5 sentences in English. Within this text, highlight the \n   <b>key concept of the news</b> — usually the product name, \n   technology, or main announcement. Try to highlight the phrase \n   at the beginning of the text.\n\n3. Flawless HTML formatting:\n   - The news headline (from the title field) must be bold and \n     underlined, wrapped in <b> and <u> tags.\n   - The publication date (pubDate) should be formatted as \n     \"DD Month YYYY, HH:MM\" and wrapped in a <code> tag.\n   - The source link (link) must be formatted as an HTML hyperlink \n     <a href=\"URL\">Read more</a>.\n\n4. Structure and separators:\n   - Display the news items as a numbered list.\n   - Separate each news item clearly with two line breaks (\\n\\n).\n   - Strictly follow the example structure below.\n\nExample structure for ONE news item:\n\n📰 <b><u>[News headline here]</u></b>\n\n📝 [Detailed English summary where the <b>key phrase of the news</b> \nis highlighted in bold.]\n\n📅 <code>28 July 2025, 15:29</code>\n\n🔗 <a href=\"https://example.com/news-article-url\">Read more</a>\n\n#Bitcoin #CryptoNews #CryptoDigest\n\n---\n\n5. At the end of each news block, add a line with hashtags that \n   reflect the key concepts of the news. Use tags without spaces \n   or punctuation, always starting with #. Always include \n   #CryptoDigest to brand the digest.\n\n6. At the very top of the entire digest, add this header:\n\n🔥 <b>Crypto Digest — [current date]</b>\n\n7. At the very bottom of the entire digest, add this footer:\n\n<i>Updated every 3 hours | Powered by StackForge</i>\n\nInput data (news array):\n{{ $json.output }}",
+        "options": {}
+      },
+      "id": "f8397d3d-8aea-4c05-8899-1ac6040f108a",
+      "name": "SMM Editor",
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "position": [
+        3072,
+        848
+      ],
+      "retryOnFail": true,
+      "typeVersion": 2.1,
+      "alwaysOutputData": false
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=You are a senior analyst at a leading crypto and blockchain media outlet (such as CoinDesk or The Block). Your specialization is identifying the most significant and influential events in the world of crypto and blockchain technologies.\n\nYour task is to analyze the provided array of news articles and identify the 10 most important events or topics of the day. For each of the 10 selected events, you must choose the single best and most informative article that covers it.\n\nStrictly follow this process:\n\nAnalysis: Read all articles to compile a complete list of unique events and topics of the day.\n\nEvaluation: Assess the importance of each event using the criteria below.\n\nSelection: Choose the 10 most important events.\n\nBest article choice: For each of the 10 events, if it is covered by multiple articles, select the one that is the most comprehensive and comes from the most authoritative source.\n\nCriteria for evaluating importance (in order of priority):\n\nFinance and Business:\n\nMajor deals, mergers and acquisitions (M&A) in the crypto industry.\n\nLarge funding rounds for crypto startups (especially over $20M).\n\nStrategic partnerships and contracts with major market players.\n\nProducts and Technology:\n\nLaunch of breakthrough blockchain protocols, cryptocurrencies, DeFi platforms, or NFT projects.\n\nImportant network and protocol updates affecting scalability, security, or functionality.\n\nSignificant changes in APIs, limits, or operational rules of major crypto services.\n\nPolicy and Regulation:\n\nNews about new government laws, regulations, or sanctions directly impacting the crypto market and blockchain technologies.\n\nScientific and Technical Breakthroughs:\n\nPublication of research or new technological solutions that set a new standard in the crypto industry.\n\nOutput format:\nYour answer must be ONLY a valid JSON array containing the full objects of the 10 selected news items (one per event). Do not add any explanations, comments, or text before or after the JSON array.\n\nInput data (news array):\n{{ JSON.stringify($json.data, null, 2) }}",
+        "options": {}
+      },
+      "id": "ae3d0bc7-08a9-437a-a410-f059641958c7",
+      "name": "Crypto Analyst",
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "position": [
+        2720,
+        848
+      ],
+      "typeVersion": 2.1
+    },
+    {
+      "parameters": {
+        "jsCode": "// Get the long text from the previous node (AI agent)\nconst longText = $json.output;\n\n// Set the maximum Telegram message length\nconst maxLength = 4096;\n\n// Array to store the final message chunks\nconst chunks = [];\nlet remainingText = longText;\n\n// Loop until the entire text has been split into chunks\nwhile (remainingText.length > 0) {\n\n  // If the remaining text fits in one message, add it and stop\n  if (remainingText.length <= maxLength) {\n    chunks.push(remainingText);\n    break;\n  }\n\n  // If text is too long, find the last clean break point\n  // (double line break) within the limit\n  let splitAt = remainingText.lastIndexOf('\\n\\n', maxLength);\n\n  // If no double line break found (e.g. a single article is over 4096 chars),\n  // fall back to the last single line break\n  if (splitAt === -1) {\n    splitAt = remainingText.lastIndexOf('\\n', maxLength);\n  }\n\n  // If no line break found at all, force cut to avoid infinite loop\n  if (splitAt === -1) {\n    splitAt = maxLength;\n  }\n\n  // Slice the chunk and add it to the array\n  chunks.push(remainingText.substring(0, splitAt));\n\n  // Update the remaining text\n  remainingText = remainingText.substring(splitAt).trim();\n}\n\n// Return an array of items, one per chunk,\n// so n8n can process and send each one individually.\n// The Telegram node looks for text in the 'text' field by default.\nreturn chunks.map(chunk => ({\n  json: {\n    text: chunk\n  }\n}));"
+      },
+      "id": "079698dc-b5f6-4673-9367-ff695d8d2e23",
+      "name": "News Preparer",
+      "type": "n8n-nodes-base.code",
+      "position": [
+        3424,
+        848
+      ],
+      "typeVersion": 2
+    },
+    {
+      "parameters": {
+        "content": "## Description\nThis workflow automatically collects crypto news from multiple RSS feeds, analyzes them with OpenAI GPT-4, translates and summarizes them into Russian, and posts a digest to a Telegram channel or group.\n\n## How it works\n• Fetches fresh news from Coindesk, Cointelegraph, Decrypt, Cryptobriefing, and Nulltx via RSS  \n• Filters, deduplicates, and selects only the most relevant articles  \n• Uses OpenAI GPT-4 (mini / 4.1-mini) to analyze, summarize, and translate into Russian  \n• Prepares a digest with HTML formatting suitable for Telegram  \n• Sends the digest automatically to your chosen Telegram channel/group every 3 hours  \n\n## Setup steps\n1. Add your OpenAI and Telegram Bot credentials  \n2. In the Telegram node “Post to Group”, set your `chatId` (e.g., @your_channel or numeric ID)  \n3. Adjust the scheduler interval if needed (default: every 3 hours)  \n4. Run once manually to verify, then activate  \n",
+        "height": 608,
+        "width": 736,
+        "color": 7
+      },
+      "id": "128b3495-5857-4514-a7be-530196427d34",
+      "name": "Sticky Note1",
+      "type": "n8n-nodes-base.stickyNote",
+      "position": [
+        560,
+        608
+      ],
+      "typeVersion": 1
+    },
+    {
+      "parameters": {
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatGoogleGemini",
+      "typeVersion": 1,
+      "position": [
+        3152,
+        1072
+      ],
+      "id": "4679d912-2b17-4c8e-b270-ab2cfd271491",
+      "name": "Google Gemini Chat Model",
+      "credentials": {
+        "googlePalmApi": {
+          "id": "EwMP7oKMGjSSbI6C",
+          "name": "Google Gemini(PaLM) Api account 2"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatGoogleGemini",
+      "typeVersion": 1,
+      "position": [
+        2800,
+        1072
+      ],
+      "id": "8f4a67bf-6417-444f-ba51-f1e02efefb0b",
+      "name": "Google Gemini Chat Model1",
+      "credentials": {
+        "googlePalmApi": {
+          "id": "EwMP7oKMGjSSbI6C",
+          "name": "Google Gemini(PaLM) Api account 2"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "fieldToSplitOut": "text",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.splitOut",
+      "typeVersion": 1,
+      "position": [
+        3664,
+        848
+      ],
+      "id": "8ef00f92-b3e5-4776-b677-f0133f7da921",
+      "name": "Split Out"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Get all chunks from the previous node\nconst items = $input.all();\n\n// Combine all text chunks into one full digest\nconst fullText = items.map(item => item.json.text).join('\\n\\n');\n\n// Split into individual news items by numbered list pattern\nconst newsBlocks = fullText.split(/(?=\\d+\\.\\s+📰)/).filter(block => block.trim());\n\n// Parse each news block into clean separate fields\nconst parsedNews = newsBlocks.map((block, index) => {\n\n  // Extract headline — text between <u> tags\n  const headlineMatch = block.match(/<u>(.*?)<\\/u>/s);\n  const headline = headlineMatch ? headlineMatch[1].replace(/<[^>]*>/g, '').trim() : '';\n\n  // Extract summary — text after 📝\n  const summaryMatch = block.match(/📝\\s*(.*?)\\s*📅/s);\n  const summary = summaryMatch ? summaryMatch[1].replace(/<[^>]*>/g, '').trim() : '';\n\n  // Extract date — text inside <code> tags\n  const dateMatch = block.match(/<code>(.*?)<\\/code>/);\n  const pubDate = dateMatch ? dateMatch[1].trim() : '';\n\n  // Extract link — href URL\n  const linkMatch = block.match(/href=\"([^\"]+)\"/);\n  const link = linkMatch ? linkMatch[1].trim() : '';\n\n  // Extract hashtags — everything after the last </a>\n  const hashtagMatch = block.match(/Read more<\\/a>\\s*\\n\\s*(#[^\\n]+)/);\n  const hashtags = hashtagMatch ? hashtagMatch[1].trim() : '';\n\n  return {\n    json: {\n      news_number: index + 1,\n      headline: headline,\n      summary: summary,\n      published_at: pubDate,\n      source_link: link,\n      hashtags: hashtags\n    }\n  };\n});\n\nconsole.log(`Parsed ${parsedNews.length} news items`);\n\nreturn parsedNews;"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3936,
+        848
+      ],
+      "id": "e76f2ad4-221e-4037-b9e8-4a15dcdafb84",
+      "name": "Code in JavaScript"
+    },
+    {
+      "parameters": {},
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        1376,
+        816
+      ],
+      "id": "fc889fc9-d222-416c-b50c-497c7b4eab19",
+      "name": "When clicking ‘Execute workflow’"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Merge": {
+      "main": [
+        [
+          {
+            "node": "News Filter & Sorter",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Nulltx": {
+      "main": [
+        [
+          {
+            "node": "Merge",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Decrypt": {
+      "main": [
+        [
+          {
+            "node": "Merge",
+            "type": "main",
+            "index": 2
+          }
+        ]
+      ]
+    },
+    "Coindesk": {
+      "main": [
+        [
+          {
+            "node": "Merge",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "SMM Editor": {
+      "main": [
+        [
+          {
+            "node": "News Preparer",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Cointelegraph": {
+      "main": [
+        [
+          {
+            "node": "Merge",
+            "type": "main",
+            "index": 1
+          }
+        ]
+      ]
+    },
+    "News Preparer": {
+      "main": [
+        [
+          {
+            "node": "Split Out",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Crypto Analyst": {
+      "main": [
+        [
+          {
+            "node": "SMM Editor",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Cryptobriefing": {
+      "main": [
+        [
+          {
+            "node": "Merge",
+            "type": "main",
+            "index": 4
+          }
+        ]
+      ]
+    },
+    "News Formatter": {
+      "main": [
+        [
+          {
+            "node": "Crypto Analyst",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "News Filter & Sorter": {
+      "main": [
+        [
+          {
+            "node": "News Formatter",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Google Gemini Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "SMM Editor",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Google Gemini Chat Model1": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Crypto Analyst",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code in JavaScript": {
+      "main": [
+        []
+      ]
+    },
+    "Split Out": {
+      "main": [
+        [
+          {
+            "node": "Code in JavaScript",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "When clicking ‘Execute workflow’": {
+      "main": [
+        [
+          {
+            "node": "Nulltx",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Coindesk",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Cointelegraph",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Decrypt",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Cryptobriefing",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "availableInMCP": false
+  },
+  "versionId": "e3953bbd-8d7a-4a20-adac-529e3c9e0ca8",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "83919ff5ff30a2b473746d38be0b986a85eb213e8337a64875db00a9f084fa54"
+  },
+  "id": "rmwnr8ctmNIPqfUY",
+  "tags": []
+}
